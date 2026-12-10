@@ -1,0 +1,25 @@
+name: Funktion vorschlagen
+description: Eine Verbesserung oder neue Funktion vorschlagen.
+title: "[Vorschlag]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Welches Problem soll gelöst werden?
+      description: Beschreibe den Anwendungsfall ohne vertrauliche oder personenbezogene Daten.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Welche Lösung schlägst du vor?
+      description: Beschreibe das gewünschte Verhalten.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternativen oder zusätzliche Hinweise
+    validations:
+      required: false

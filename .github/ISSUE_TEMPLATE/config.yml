@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Vertrauliche Anfrage
+    url: mailto:support@beiratio.de
+    about: Für vertrauliche Anliegen bitte keine öffentlichen Issues verwenden.
+  - name: Sicherheitslücke melden
+    url: https://github.com/mythico007/beiratio/security/policy
+    about: Bitte Sicherheitslücken nicht öffentlich melden.
