@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{report.title}} - {{report.periodLabel}}</title>
+  <link rel="stylesheet" href="bericht.css">
+</head>
+<body>
+  <main class="report">
+    <header class="cover">
+      <div class="cover__bar">
+        <span class="cover__code">{{report.objectCode}}</span>
+        <span class="cover__period">{{report.periodLabel}}</span>
+      </div>
+      <div class="cover__title">
+        <p class="eyebrow">{{report.documentType}}</p>
+        <h1>{{report.title}}</h1>
+        <p class="subtitle">{{report.propertyName}}</p>
+      </div>
+      <div class="cover__meta">
+        <dl>
+          <div><dt>Datum</dt><dd>{{formatDate report.reportDate}}</dd></div>
+          <div><dt>Berichtszeitraum</dt><dd>{{formatDate report.periodStart}} - {{formatDate report.periodEnd}}</dd></div>
+          <div><dt>Ersteller</dt><dd>{{report.author}}</dd></div>
+        </dl>
+        {{#if report.titleImageUrl}}
+          <figure class="cover__visual"><img src="{{report.titleImageUrl}}" alt="{{report.titleImageAlt}}"></figure>
+        {{else}}
+          <div class="cover__visual cover__visual--placeholder">Titelbild</div>
+        {{/if}}
+      </div>
+    </header>
+
+    <section class="content">
+      {{#each sections}}
+      <section class="month-section">
+        <h2>{{this.label}}</h2>
+        {{#each this.entries}}
+        <article class="entry {{#if this.keepTogether}}entry--keep{{/if}}">
+          <h3>{{this.title}}</h3>
+          {{#each this.paragraphs}}<p>{{this}}</p>{{/each}}
+          {{#if this.bullets}}
+          <ul>{{#each this.bullets}}<li>{{this}}</li>{{/each}}</ul>
+          {{/if}}
+          {{#if this.imageUrl}}
+          <figure class="entry__figure">
+            <img src="{{this.imageUrl}}" alt="{{this.imageAlt}}">
+            {{#if this.imageCaption}}<figcaption>{{this.imageCaption}}</figcaption>{{/if}}
+          </figure>
+          {{/if}}
+        </article>
+        {{/each}}
+      </section>
+      {{/each}}
+    </section>
+
+    <footer class="report-footer">
+      <span>{{report.objectCode}} · {{report.propertyName}}</span>
+      <span class="page-number"></span>
+    </footer>
+  </main>
+</body>
+</html>

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>{{report.title}}</title>
+  <link rel="stylesheet" href="bericht.css">
+</head>
+<body>
+  <h1>{{report.title}}</h1>
+  <p>{{report.propertyName}} | Erstellt: {{formatDate report.reportDate}}</p>
+  {{#each sections}}
+  <section>
+    <h2>{{label}} ({{entries.length}})</h2>
+    {{#each entries}}
+    <article>
+      <h3>{{title}}</h3>
+      {{#each fields}}
+      <p><strong>{{label}}:</strong> <span>{{value}}</span></p>
+      {{/each}}
+    </article>
+    {{else}}
+    <p>Keine passenden Eintr&auml;ge.</p>
+    {{/each}}
+  </section>
+  {{/each}}
+</body>
+</html>

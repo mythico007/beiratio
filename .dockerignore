@@ -1,0 +1,17 @@
+*
+!logo_transparent.png
+!backend/
+!backend/Dockerfile
+!backend/requirements.txt
+!backend/app/
+!backend/app/*.py
+!backend/app/routes/
+!backend/app/routes/*.py
+!doc/
+!doc/berichtsvorlage_webapp/
+!doc/berichtsvorlage_webapp/package.json
+!doc/berichtsvorlage_webapp/package-lock.json
+!doc/berichtsvorlage_webapp/bericht-template.hbs
+!doc/berichtsvorlage_webapp/bericht.css
+!doc/berichtsvorlage_webapp/render-report.mjs
+

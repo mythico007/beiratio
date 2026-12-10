@@ -1,0 +1,9 @@
+@page { size: A4; margin: 28mm 18mm 18mm; }
+body { font: 10pt "DejaVu Sans", Arial, sans-serif; color: #192b38; }
+h1 { font-size: 21pt; }
+h2 { font-size: 15pt; border-bottom: 1pt solid #14877f; padding-bottom: 3mm; }
+h3 { font-size: 11pt; }
+h1, h2, h3 { break-after: avoid; }
+p { line-height: 1.5; margin: 0 0 2mm; overflow-wrap: anywhere; }
+span { white-space: pre-wrap; }
+article { margin-bottom: 6mm; }

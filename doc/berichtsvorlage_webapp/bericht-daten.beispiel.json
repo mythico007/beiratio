@@ -1,0 +1,42 @@
+{
+  "report": {
+    "objectCode": "WEG 0116",
+    "periodLabel": "2025/2026",
+    "documentType": "Jahresbericht der Verwaltungsbeiräte",
+    "title": "Jahresbericht der Verwaltungsbeiräte",
+    "propertyName": "WEG Wallstadter Str. 58-66",
+    "reportDate": "2026-01-29",
+    "periodStart": "2025-12-15",
+    "periodEnd": "2026-10-01",
+    "author": "Markus Höfele",
+    "titleImageUrl": "",
+    "titleImageAlt": "Wohnanlage Wallstadter Straße 58-66"
+  },
+  "sections": [
+    {
+      "label": "Januar 2026",
+      "entries": [
+        {
+          "title": "Legionellenuntersuchung 2026",
+          "keepTogether": false,
+          "paragraphs": [
+            "Im Januar wurde die Legionellenprüfung durch Firma TWH-Vital durchgeführt.",
+            "Die Temperatureinstellung wurde anschließend korrigiert und vorsorglich eine thermische Desinfektion durchgeführt."
+          ],
+          "bullets": []
+        }
+      ]
+    },
+    {
+      "label": "Februar 2026",
+      "entries": [
+        {
+          "title": "Nachholung der Legionellenuntersuchung in den Häusern 58 und 60",
+          "keepTogether": true,
+          "paragraphs": ["Das Ergebnis der Legionellenuntersuchung war für alle Häuser negativ."],
+          "bullets": ["Nächste Beprobung spätestens 2029"]
+        }
+      ]
+    }
+  ]
+}

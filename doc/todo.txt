@@ -1,0 +1,1 @@
+Neben dem vorhandenen Standardlogo soll ein benutzerdefiniertes Logo durch den Admin hochladbar sein, dass auch als Favicon fungiert

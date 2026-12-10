@@ -1,0 +1,14 @@
+{
+  "name": "berichtsvorlage-webapp",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "render": "node render-report.mjs"
+  },
+  "dependencies": {
+    "docxtemplater": "^3.71.1",
+    "handlebars": "^4.7.8",
+    "pizzip": "^3.3.0",
+    "playwright": "^1.56.0"
+  }
+}

@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+# VERSION muss extern gesetzt sein
+if [ -z "${VERSION:-}" ]; then
+    echo "FEHLER: Die Umgebungsvariable VERSION ist nicht gesetzt." >&2
+    echo "Beispiel:" >&2
+    echo "  export VERSION='26.11.06.1'" >&2
+    echo "  $0" >&2
+    exit 1
+fi
+
+ARCHIVE="/tmp/beiratio-deploy-${VERSION}.zip"
+CHECKSUM="${ARCHIVE}.sha256"
+RELEASE_BASE="/opt/beiratio/releases"
+RELEASE_DIR="${RELEASE_BASE}/beiratio-deploy-${VERSION}"
+SHARED_ENV="/opt/beiratio/shared/.env"
+
+# ZIP-Archiv muss vorhanden sein
+if [ ! -f "${ARCHIVE}" ]; then
+    echo "FEHLER: Deployment-Archiv wurde nicht gefunden:" >&2
+    echo "  ${ARCHIVE}" >&2
+    echo >&2
+    echo "Deployment wird abgebrochen." >&2
+    exit 1
+fi
+
+pause() {
+    echo
+    read -r -p "Weiter mit ENTER ..."
+    echo
+}
+
+step() {
+    echo
+    echo "============================================================"
+    echo "$1"
+    echo "============================================================"
+}
+
+step "1. Deployment von BeiRatio ${VERSION}"
+echo "Archiv:  ${ARCHIVE}"
+echo "Ziel:    ${RELEASE_DIR}"
+pause
+
+step "2. SHA256 des Deployment-Archivs pruefen"
+cd /tmp
+sha256sum -c "beiratio-deploy-${VERSION}.zip.sha256"
+pause
+
+step "3. Release entpacken"
+unzip -q "beiratio-deploy-${VERSION}.zip" -d "${RELEASE_BASE}"
+echo "Entpackt nach:"
+echo "${RELEASE_DIR}"
+pause
+
+step "4. Dateien des Releases pruefen"
+cd "${RELEASE_DIR}"
+sha256sum -c SHA256SUMS
+pause
+
+step "5. Gemeinsame .env-Datei verlinken"
+
+if [ ! -f "${SHARED_ENV}" ]; then
+    echo "FEHLER: ${SHARED_ENV} wurde nicht gefunden." >&2
+    exit 1
+fi
+
+ln -sfn "${SHARED_ENV}" .env
+ls -l .env
+pause
+
+step "6. Docker-Compose-Konfiguration pruefen"
+docker compose config --quiet
+echo "Docker-Compose-Konfiguration ist gueltig."
+pause
+
+step "7. Docker Images bauen"
+docker compose build --pull
+pause
+
+step "8. Alte Web/API-Container stoppen"
+docker compose stop web api
+pause
+
+step "9. Neue Container starten"
+docker compose up -d --wait --wait-timeout 240
+pause
+
+step "10. Containerstatus"
+docker compose ps
+pause
+
+step "11. API Health Check"
+curl --fail http://127.0.0.1:8080/api/health
+
+echo
+echo
+echo "============================================================"
+echo "Deployment von BeiRatio ${VERSION} erfolgreich abgeschlossen."
+echo "============================================================"

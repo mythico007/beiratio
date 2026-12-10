@@ -1,0 +1,258 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+# ------------------------------------------------------------
+# BeiRatio Deployment
+# Unterstützte Architekturen:
+#   x86_64 / amd64
+#   aarch64 / arm64 (z. B. Raspberry Pi 4/5 mit 64-Bit OS)
+# ------------------------------------------------------------
+
+# VERSION muss extern gesetzt sein
+if [ -z "${VERSION:-}" ]; then
+    echo "FEHLER: Die Umgebungsvariable VERSION ist nicht gesetzt." >&2
+    echo "Beispiel:" >&2
+    echo "  export VERSION='26.11.06.1'" >&2
+    echo "  $0" >&2
+    exit 1
+fi
+
+# Verzeichnis, aus dem das Skript aufgerufen wurde
+DEPLOY_DIR="$(pwd -P)"
+
+ARCHIVE="${DEPLOY_DIR}/beiratio-deploy-${VERSION}.zip"
+CHECKSUM="${ARCHIVE}.sha256"
+
+INSTALL_BASE="/opt/beiratio"
+RELEASE_BASE="${INSTALL_BASE}/releases"
+RELEASE_DIR="${RELEASE_BASE}/beiratio-deploy-${VERSION}"
+SHARED_ENV="${INSTALL_BASE}/shared/.env"
+
+# ------------------------------------------------------------
+# Hilfsfunktionen
+# ------------------------------------------------------------
+
+pause() {
+    echo
+    read -r -p "Weiter mit ENTER ..."
+    echo
+}
+
+step() {
+    echo
+    echo "============================================================"
+    echo "$1"
+    echo "============================================================"
+}
+
+error() {
+    echo "FEHLER: $*" >&2
+    exit 1
+}
+
+# ------------------------------------------------------------
+# Plattform erkennen
+# ------------------------------------------------------------
+
+MACHINE_ARCH="$(uname -m)"
+
+case "${MACHINE_ARCH}" in
+    x86_64|amd64)
+        PLATFORM="amd64"
+        ;;
+    aarch64|arm64)
+        PLATFORM="arm64"
+        ;;
+    armv7l)
+        error "32-Bit ARM (armv7l) wird nicht unterstützt. Bitte ein 64-Bit Raspberry Pi OS verwenden."
+        ;;
+    *)
+        error "Nicht unterstützte Architektur: ${MACHINE_ARCH}"
+        ;;
+esac
+
+# ------------------------------------------------------------
+# Voraussetzungen prüfen
+# ------------------------------------------------------------
+
+command -v docker >/dev/null 2>&1 ||
+    error "Docker wurde nicht gefunden."
+
+docker compose version >/dev/null 2>&1 ||
+    error "Docker Compose Plugin wurde nicht gefunden."
+
+command -v unzip >/dev/null 2>&1 ||
+    error "unzip wurde nicht gefunden."
+
+command -v sha256sum >/dev/null 2>&1 ||
+    error "sha256sum wurde nicht gefunden."
+
+command -v curl >/dev/null 2>&1 ||
+    error "curl wurde nicht gefunden."
+
+# ------------------------------------------------------------
+# Deployment-Dateien prüfen
+# ------------------------------------------------------------
+
+if [ ! -f "${ARCHIVE}" ]; then
+    echo "FEHLER: Deployment-Archiv wurde nicht gefunden:" >&2
+    echo "  ${ARCHIVE}" >&2
+    echo >&2
+    echo "Deployment wird abgebrochen." >&2
+    exit 1
+fi
+
+if [ ! -f "${CHECKSUM}" ]; then
+    echo "FEHLER: SHA256-Datei wurde nicht gefunden:" >&2
+    echo "  ${CHECKSUM}" >&2
+    exit 1
+fi
+
+# ------------------------------------------------------------
+# Deployment
+# ------------------------------------------------------------
+
+step "1. Deployment von BeiRatio ${VERSION}"
+
+echo "Version:       ${VERSION}"
+echo "Architektur:   ${MACHINE_ARCH}"
+echo "Plattform:     ${PLATFORM}"
+echo "Quellordner:   ${DEPLOY_DIR}"
+echo "Archiv:        ${ARCHIVE}"
+echo "Ziel:          ${RELEASE_DIR}"
+echo
+
+echo "Docker:"
+docker version --format '  Server: {{.Server.Version}} / {{.Server.Arch}}'
+
+pause
+
+
+step "2. SHA256 des Deployment-Archivs pruefen"
+
+cd "${DEPLOY_DIR}"
+
+sha256sum -c "$(basename "${CHECKSUM}")"
+
+pause
+
+
+step "3. Release-Verzeichnis vorbereiten"
+
+mkdir -p "${RELEASE_BASE}"
+
+# Falls dieselbe Version noch einmal deployed wird:
+if [ -d "${RELEASE_DIR}" ]; then
+    echo "Vorhandenes Release-Verzeichnis wird entfernt:"
+    echo "  ${RELEASE_DIR}"
+    rm -rf "${RELEASE_DIR}"
+fi
+
+pause
+
+
+step "4. Release entpacken"
+
+unzip -q "${ARCHIVE}" -d "${RELEASE_BASE}"
+
+if [ ! -d "${RELEASE_DIR}" ]; then
+    error "Release-Verzeichnis wurde nach dem Entpacken nicht gefunden: ${RELEASE_DIR}"
+fi
+
+echo "Entpackt nach:"
+echo "  ${RELEASE_DIR}"
+
+pause
+
+
+step "5. Dateien des Releases pruefen"
+
+cd "${RELEASE_DIR}"
+
+if [ ! -f "SHA256SUMS" ]; then
+    error "SHA256SUMS wurde im Release nicht gefunden."
+fi
+
+sha256sum -c SHA256SUMS
+
+pause
+
+
+step "6. Gemeinsame .env-Datei verlinken"
+
+if [ ! -f "${SHARED_ENV}" ]; then
+    error "${SHARED_ENV} wurde nicht gefunden."
+fi
+
+ln -sfn "${SHARED_ENV}" .env
+
+ls -l .env
+
+pause
+
+
+step "7. Docker-Compose-Konfiguration pruefen"
+
+docker compose config --quiet
+
+echo "Docker-Compose-Konfiguration ist gueltig."
+
+pause
+
+
+step "8. Docker Images bauen"
+
+echo "Baue Docker Images fuer Architektur: ${PLATFORM}"
+echo
+
+docker compose build --pull
+
+pause
+
+
+step "9. Alte Web/API-Container stoppen"
+
+docker compose stop web api
+
+pause
+
+
+step "10. Neue Container starten"
+
+docker compose up -d --wait --wait-timeout 240
+
+pause
+
+
+step "11. Containerstatus"
+
+docker compose ps
+
+pause
+
+
+step "12. API Health Check"
+
+HEALTH_URL="http://127.0.0.1:8080/api/health"
+
+echo "Pruefe:"
+echo "  ${HEALTH_URL}"
+echo
+
+curl \
+    --fail \
+    --silent \
+    --show-error \
+    --max-time 30 \
+    "${HEALTH_URL}"
+
+echo
+
+
+step "Deployment abgeschlossen"
+
+echo "Deployment von BeiRatio ${VERSION} erfolgreich abgeschlossen."
+echo
+echo "Architektur: ${PLATFORM}"
+echo "Release:     ${RELEASE_DIR}"

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Microsoft-Anmeldung | Beiratio</title>
+  </head>
+  <body>
+    <p id="status">Microsoft-Anmeldung wird an Beiratio zurückgegeben …</p>
+    <script>
+      const params = new URLSearchParams(window.location.search);
+      const result = {
+        type: "onedrive-auth-callback",
+        code: params.get("code") || undefined,
+        state: params.get("state") || undefined,
+        error: params.get("error") || undefined,
+      };
+      if (window.opener && result.state) {
+        window.opener.postMessage(result, window.location.origin);
+        document.getElementById("status").textContent = "Anmeldung übertragen. Dieses Fenster wird geschlossen …";
+        window.setTimeout(() => window.close(), 300);
+      } else {
+        document.getElementById("status").textContent = "Rückgabe nicht möglich. Bitte das Fenster schließen und die Anmeldung erneut starten.";
+      }
+    </script>
+  </body>
+</html>
