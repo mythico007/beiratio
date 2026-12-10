@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import pytest
 
-from app import main, messaging
+from app import mail_config, mail_fetch, mail_import, main, messaging
 from test_multiweg import multiweg
 
 
@@ -199,7 +199,7 @@ def test_mailbox_poll_errors_are_returned_and_persisted_for_admins(multiweg, mon
 
     def failed(*_):
         raise messaging.MailError("Graph-Verbindung fehlgeschlagen.")
-    monkeypatch.setattr(messaging, "_graph_token", failed)
+    monkeypatch.setattr(mail_import, "_graph_token", failed)
 
     result = client.post("/api/settings/mailbox/poll", headers=scope)
     assert result.status_code == 200
@@ -257,7 +257,7 @@ def test_mailbox_import_links_by_subject_and_preserves_forwarding_provenance(mul
         "default_priority": "Mittel", "default_assignee": "",
     })
     assert settings.status_code == 200, settings.text
-    monkeypatch.setattr(messaging, "_graph_token", lambda *_: "test-token")
+    monkeypatch.setattr(mail_import, "_graph_token", lambda *_: "test-token")
     forwarded = {
         "id": "graph-message-42", "internetMessageId": "<message-42@example.com>",
         "subject": "FW: Rückfrage zu WO-42", "from": {"emailAddress": {
@@ -270,7 +270,7 @@ def test_mailbox_import_links_by_subject_and_preserves_forwarding_provenance(mul
         "body": {"contentType": "text", "content":
             "-----Original Message-----\nBitte prüfen."},
     }
-    monkeypatch.setattr(messaging, "_graph_messages", lambda *_: iter([forwarded]))
+    monkeypatch.setattr(mail_import, "_graph_messages", lambda *_: iter([forwarded]))
     result = client.post("/api/settings/mailbox/poll", headers=scope)
     assert result.status_code == 200, result.text
     assert result.json()["linked"] == 1
@@ -317,7 +317,7 @@ def test_mailbox_import_can_create_unknown_work_items_or_leave_them_for_review(m
         "default_priority": "Hoch", "default_assignee": "Beirat",
     })
     assert settings.status_code == 200, settings.text
-    monkeypatch.setattr(messaging, "_graph_token", lambda *_: "test-token")
+    monkeypatch.setattr(mail_import, "_graph_token", lambda *_: "test-token")
     message = {
         "id": "graph-message-99", "internetMessageId": "<message-99@example.com>",
         "subject": "Defektes Ventil WO-99", "from": {"emailAddress": {"address": "hausmeister@example.com"}},
@@ -325,7 +325,7 @@ def test_mailbox_import_can_create_unknown_work_items_or_leave_them_for_review(m
         "receivedDateTime": datetime.now(timezone.utc).isoformat(),
         "body": {"contentType": "text", "content": "Das Ventil ist undicht."},
     }
-    monkeypatch.setattr(messaging, "_graph_messages", lambda *_: iter([message]))
+    monkeypatch.setattr(mail_import, "_graph_messages", lambda *_: iter([message]))
     result = client.post("/api/settings/mailbox/poll", headers=scope)
     assert result.status_code == 200, result.text
     assert result.json()["created"] == 1
@@ -353,14 +353,14 @@ def test_mailbox_import_saves_supported_attachments_on_matched_work_item(multiwe
     })
     assert settings.status_code == 200, settings.text
     content = b"%PDF-1.7 test attachment"
-    monkeypatch.setattr(messaging, "_graph_token", lambda *_: "test-token")
-    monkeypatch.setattr(messaging, "_graph_messages", lambda *_: iter([{
+    monkeypatch.setattr(mail_import, "_graph_token", lambda *_: "test-token")
+    monkeypatch.setattr(mail_import, "_graph_messages", lambda *_: iter([{
         "id": "graph-message-55", "internetMessageId": "<message-55@example.com>",
         "subject": "Leckage WO-55", "from": {"emailAddress": {"address": "technik@example.com"}},
         "receivedDateTime": datetime.now(timezone.utc).isoformat(), "hasAttachments": True,
         "body": {"contentType": "text", "content": "Bitte prüfen."},
     }]))
-    monkeypatch.setattr(messaging, "_graph_attachments", lambda *_: iter([
+    monkeypatch.setattr(mail_import, "_graph_attachments", lambda *_: iter([
         {"@odata.type": "#microsoft.graph.fileAttachment", "name": "Leckage.pdf",
          "contentType": "application/pdf", "size": len(content), "contentBytes": base64.b64encode(content).decode()},
         {"@odata.type": "#microsoft.graph.fileAttachment", "name": "unzulässig.exe",
@@ -408,14 +408,14 @@ def test_mailbox_import_accepts_document_limit_and_skips_larger_attachments(mult
             mime.set_content("Bitte prüfen.")
             mime.add_attachment(content, maintype="application", subtype="pdf", filename="grenze.pdf")
             parsed = messaging._parse_mail_message(mime.as_bytes(), "imap:56")
-            monkeypatch.setattr(messaging, "_imap_messages", lambda *_: iter([parsed]))
+            monkeypatch.setattr(mail_import, "_imap_messages", lambda *_: iter([parsed]))
         else:
-            monkeypatch.setattr(messaging, "_graph_token", lambda *_: "test-token")
-            monkeypatch.setattr(messaging, "_graph_messages", lambda *_: iter([{
+            monkeypatch.setattr(mail_import, "_graph_token", lambda *_: "test-token")
+            monkeypatch.setattr(mail_import, "_graph_messages", lambda *_: iter([{
                 "id": "graph-56", "internetMessageId": "<large-graph@example.com>",
                 "subject": number, "hasAttachments": True,
             }]))
-            monkeypatch.setattr(messaging, "_graph_attachments", lambda *_: iter([
+            monkeypatch.setattr(mail_import, "_graph_attachments", lambda *_: iter([
                 {"@odata.type": "#microsoft.graph.fileAttachment", "name": "zu-gross.pdf",
                  "size": len(content) + 1, "contentBytes": "eA=="},
                 {"@odata.type": "#microsoft.graph.fileAttachment", "name": "grenze.pdf",
@@ -446,7 +446,7 @@ def test_mail_message_limit_covers_base64_mime_and_rejects_larger_messages(monke
 
     encoded = 4 * ((MAX_DOCUMENT_BYTES + 2) // 3)
     assert messaging.MAX_MAIL_BYTES >= encoded + 2 * ((encoded + 75) // 76) + 1024 * 1024
-    monkeypatch.setattr(messaging, "MAX_MAIL_BYTES", 100)
+    monkeypatch.setattr(mail_fetch, "MAX_MAIL_BYTES", 100)
     assert messaging._parse_mail_message(b"Subject: Test\r\n\r\n", "imap:1")["subject"] == "Test"
     assert messaging._parse_mail_message(b"x" * 100, "imap:1")
     with pytest.raises(messaging.MailError, match="Importlimit"):
@@ -490,8 +490,8 @@ def test_mailbox_rejects_oversized_message_before_download(monkeypatch, protocol
         def quit(self):
             pass
 
-    monkeypatch.setattr(messaging, "MAX_MAIL_BYTES", 100)
-    monkeypatch.setattr(messaging, f"_{protocol}_connect", lambda *_: FakeConnection())
+    monkeypatch.setattr(mail_fetch, "MAX_MAIL_BYTES", 100)
+    monkeypatch.setattr(mail_fetch, f"_{protocol}_connect", lambda *_: FakeConnection())
     config = messaging.InboxSettingsInput(protocol=protocol, host="mail.example.com", username="user")
     fetch = messaging._imap_messages if protocol == "imap" else messaging._pop3_messages
     with pytest.raises(messaging.MailError, match="Importlimit"):
@@ -514,22 +514,22 @@ def test_manually_assigned_mail_import_fetches_and_links_attachments(multiweg, m
     })
     assert settings.status_code == 200, settings.text
     content = b"Anhang zum manuell zuzuordnenden Vorgang"
-    monkeypatch.setattr(messaging, "_graph_token", lambda *_: "test-token")
-    monkeypatch.setattr(messaging, "_graph_messages", lambda *_: iter([{
+    monkeypatch.setattr(mail_import, "_graph_token", lambda *_: "test-token")
+    monkeypatch.setattr(mail_import, "_graph_messages", lambda *_: iter([{
         "id": "graph-message-review", "internetMessageId": "<message-review@example.com>",
         "subject": "Rückfrage ohne Nummer", "from": {"emailAddress": {"address": "technik@example.com"}},
         "receivedDateTime": datetime.now(timezone.utc).isoformat(), "hasAttachments": True,
         "body": {"contentType": "text", "content": "Bitte zuordnen."},
     }]))
-    monkeypatch.setattr(messaging, "_graph_attachments", lambda *_: iter([{
+    monkeypatch.setattr(mail_import, "_graph_attachments", lambda *_: iter([{
         "@odata.type": "#microsoft.graph.fileAttachment", "name": "Rueckfrage.pdf",
         "contentType": "application/pdf", "size": len(content), "contentBytes": base64.b64encode(content).decode(),
     }]))
 
     assert client.post("/api/settings/mailbox/poll", headers=scope).json()["review"] == 1
-    mail_import = client.get("/api/settings/messaging", headers=scope).json()["mail_imports"][0]
-    assert mail_import["attachments"] == []
-    assigned = client.put(f"/api/settings/mail-imports/{mail_import['id']}", headers=scope,
+    imported_mail = client.get("/api/settings/messaging", headers=scope).json()["mail_imports"][0]
+    assert imported_mail["attachments"] == []
+    assigned = client.put(f"/api/settings/mail-imports/{imported_mail['id']}", headers=scope,
                           json={"work_item_id": item.json()["id"]})
     assert assigned.status_code == 200, assigned.text
     updated = client.get("/api/settings/messaging", headers=scope).json()["mail_imports"][0]
@@ -539,7 +539,7 @@ def test_manually_assigned_mail_import_fetches_and_links_attachments(multiweg, m
         assert document.work_item_ids == [item.json()["id"]]
         assert (main.UPLOAD_DIR / document.filename).read_bytes() == content
         document_id = document.id
-        entry = db.get(main.MailImport, mail_import["id"])
+        entry = db.get(main.MailImport, imported_mail["id"])
         assert entry.attachment_document_ids == [document_id]
         if legacy:
             entry.attachment_document_ids = []
@@ -567,10 +567,10 @@ def test_manually_assigned_mail_import_fetches_and_links_attachments(multiweg, m
         linked_unrelated = db.get(main.WorkItem, unrelated["id"])
         linked_unrelated.documents.append(document)
         db.commit()
-    url = f"/api/settings/mail-imports/{mail_import['id']}"
+    url = f"/api/settings/mail-imports/{imported_mail['id']}"
     listed = client.get(f"/api/items/{item.json()['id']}/mail-imports", headers=scope)
     assert listed.status_code == 200
-    assert {row["id"] for row in listed.json()} >= {mail_import["id"]}
+    assert {row["id"] for row in listed.json()} >= {imported_mail["id"]}
     assert client.get(f"/api/items/{item.json()['id']}/mail-imports", headers=scopes[1]).status_code == 404
     assert client.delete(url, headers=board).status_code == 403
     assert client.delete(url, headers=scopes[1]).status_code == 404
@@ -579,7 +579,7 @@ def test_manually_assigned_mail_import_fetches_and_links_attachments(multiweg, m
 
     def offline(*_):
         raise messaging.MailError("Postfach ist nicht erreichbar.")
-    monkeypatch.setattr(messaging, "_graph_token", offline)
+    monkeypatch.setattr(mail_import, "_graph_token", offline)
     assert client.put(url, headers=scope, json={"work_item_id": item.json()["id"]}).status_code == 200
     records = client.get("/api/items", headers=scope).json()
     assert next(row for row in records if row["id"] == item.json()["id"])["description"].count("Bitte zuordnen.") == 1
@@ -590,7 +590,7 @@ def test_manually_assigned_mail_import_fetches_and_links_attachments(multiweg, m
         with pytest.raises(RuntimeError, match="Commit fehlgeschlagen"):
             client.put(url, headers=scope, json={"work_item_id": target["id"]})
     with main.SessionLocal() as db:
-        assert db.get(main.MailImport, mail_import["id"]).work_item_id == item.json()["id"]
+        assert db.get(main.MailImport, imported_mail["id"]).work_item_id == item.json()["id"]
         assert document_id in db.get(main.WorkItem, item.json()["id"]).document_ids
         assert db.get(main.WorkItem, target["id"]).description == "Zielbeschreibung."
         assert document_id not in db.get(main.WorkItem, target["id"]).document_ids
@@ -604,12 +604,12 @@ def test_manually_assigned_mail_import_fetches_and_links_attachments(multiweg, m
         assert "Bitte zuordnen." in current.description and current.description.startswith("Zielbeschreibung.")
         assert document_id not in previous.document_ids and document_id in current.document_ids
         assert set(document.work_item_ids) == {target["id"], unrelated["id"]}
-        assert db.get(main.MailImport, mail_import["id"]).attachment_document_ids == [document_id]
+        assert db.get(main.MailImport, imported_mail["id"]).attachment_document_ids == [document_id]
     removed = client.delete(url, headers=scope)
     assert removed.status_code == 204, removed.text
     assert client.delete(url, headers=scope).status_code == 204
     with main.SessionLocal() as db:
-        entry = db.get(main.MailImport, mail_import["id"])
+        entry = db.get(main.MailImport, imported_mail["id"])
         document = db.get(main.Document, document_id)
         assert entry.work_item_id is None and entry.status == "review" and entry.body == "Bitte zuordnen."
         assert entry.attachment_document_ids == [document_id]
@@ -617,9 +617,9 @@ def test_manually_assigned_mail_import_fetches_and_links_attachments(multiweg, m
         assert document_id not in db.get(main.WorkItem, target["id"]).document_ids
         assert db.get(main.WorkItem, target["id"]).description == "Zielbeschreibung."
         assert (main.UPLOAD_DIR / document.filename).read_bytes() == content
-    monkeypatch.setattr(messaging, "_graph_token", lambda *_: "test-token")
+    monkeypatch.setattr(mail_import, "_graph_token", lambda *_: "test-token")
     assert client.post("/api/settings/mailbox/poll", headers=scope).json()["imported"] == 0
-    monkeypatch.setattr(messaging, "_graph_token", offline)
+    monkeypatch.setattr(mail_import, "_graph_token", offline)
     reassigned = client.put(url, headers=scope, json={"work_item_id": item.json()["id"]})
     assert reassigned.status_code == 200, reassigned.text
     with main.SessionLocal() as db:
@@ -727,8 +727,8 @@ def test_imap_and_pop3_imports_use_encrypted_credentials_and_link_messages(multi
         return iter([message])
 
     fetcher = messaging._imap_messages if protocol == "imap" else messaging._pop3_messages
-    monkeypatch.setattr(messaging, fetcher.__name__, fetch)
-    monkeypatch.setattr(messaging, "_graph_token", lambda *_: pytest.fail("Graph must not be used"))
+    monkeypatch.setattr(mail_import, fetcher.__name__, fetch)
+    monkeypatch.setattr(mail_import, "_graph_token", lambda *_: pytest.fail("Graph must not be used"))
     result = client.post("/api/settings/mailbox/poll", headers=scope)
     assert result.status_code == 200, result.text
     assert result.json()["linked"] == 1
@@ -738,8 +738,8 @@ def test_imap_and_pop3_imports_use_encrypted_credentials_and_link_messages(multi
         document = db.query(main.Document).filter_by(original_filename=f"{protocol}.pdf").one()
         assert document.work_item_ids == [item.json()["id"]]
         assert (main.UPLOAD_DIR / document.filename).read_bytes() == content
-        mail_import = db.query(main.MailImport).filter_by(community_id=community_id).one()
-        assert mail_import.source_protocol == protocol
+        imported_mail = db.query(main.MailImport).filter_by(community_id=community_id).one()
+        assert imported_mail.source_protocol == protocol
 
 
 def test_mail_message_parser_extracts_body_and_mime_attachment():
@@ -801,7 +801,7 @@ def test_imap_fetch_is_read_only_and_uses_body_peek(monkeypatch):
             return "BYE", []
 
     connection = FakeImap()
-    monkeypatch.setattr(messaging, "_imap_connect", lambda *_: connection)
+    monkeypatch.setattr(mail_fetch, "_imap_connect", lambda *_: connection)
     config = messaging.InboxSettingsInput(
         protocol="imap", host="mail.example.com", username="user", folder="INBOX",
     )
@@ -848,7 +848,7 @@ def test_pop3_fetch_uses_uidl_and_never_deletes_messages(monkeypatch):
             return b"+OK"
 
     connection = FakePop3()
-    monkeypatch.setattr(messaging, "_pop3_connect", lambda *_: connection)
+    monkeypatch.setattr(mail_fetch, "_pop3_connect", lambda *_: connection)
     config = messaging.InboxSettingsInput(
         protocol="pop3", host="mail.example.com", username="user",
     )
@@ -860,7 +860,7 @@ def test_pop3_fetch_uses_uidl_and_never_deletes_messages(monkeypatch):
 
 def test_smtp_authenticates_only_after_starttls_and_surfaces_refusal(monkeypatch):
     import pytest
-    monkeypatch.setattr(messaging, "provider_status", lambda _: {
+    monkeypatch.setattr(mail_config, "provider_status", lambda _: {
         "configured": True, "provider": "smtp", "sender": "sender@example.com",
     })
     for key, value in {"SMTP_HOST": "mail.example.com", "SMTP_USER": "sender", "SMTP_PASSWORD": "test",
@@ -880,7 +880,7 @@ def test_smtp_authenticates_only_after_starttls_and_surfaces_refusal(monkeypatch
             assert calls == ["tls", "login"]
             assert message["To"] == "recipient@example.com"
             return {"recipient@example.com": (550, b"rejected")}
-    monkeypatch.setattr(messaging.smtplib, "SMTP", SMTP)
+    monkeypatch.setattr(mail_config.smtplib, "SMTP", SMTP)
     with pytest.raises(messaging.MailError, match="abgewiesen"):
         messaging.send_mail(main, "recipient@example.com", "Test", "Nachricht")
 
@@ -914,7 +914,7 @@ def test_smtp_settings_are_encrypted_and_ssl_is_supported(multiweg, monkeypatch)
             assert message["To"] == "recipient@example.com"
             calls.append("send")
             return {}
-    monkeypatch.setattr(messaging.smtplib, "SMTP_SSL", SMTPSSL)
+    monkeypatch.setattr(mail_config.smtplib, "SMTP_SSL", SMTPSSL)
     messaging.send_mail(main, "recipient@example.com", "Test", "Nachricht")
     assert calls == ["connect", "login", "send"]
 
@@ -953,10 +953,10 @@ def test_user_edit_deactivate_reactivate_and_delete(multiweg):
 
 
 def test_graph_requests_scoped_token_and_sends_mail(monkeypatch):
-    monkeypatch.setattr(messaging, "provider_status", lambda _: {
+    monkeypatch.setattr(mail_config, "provider_status", lambda _: {
         "configured": True, "provider": "graph", "sender": "sender@example.com",
     })
-    monkeypatch.setattr(messaging, "_mail_config", lambda *_, **__: {
+    monkeypatch.setattr(mail_config, "_mail_config", lambda *_, **__: {
         "provider": "graph", "sender": "sender@example.com",
         "graph_tenant_id": "00000000-0000-0000-0000-000000000001",
         "graph_client_id": "client", "graph_client_secret": "secret",
@@ -977,6 +977,6 @@ def test_graph_requests_scoped_token_and_sends_mail(monkeypatch):
         assert request.get_header("Authorization") == "Bearer test-access"
         assert json.loads(request.data)["message"]["toRecipients"][0]["emailAddress"]["address"] == "recipient@example.com"
         return Response()
-    monkeypatch.setattr(messaging, "urlopen", urlopen)
+    monkeypatch.setattr(mail_config, "urlopen", urlopen)
     messaging.send_mail(main, "recipient@example.com", "Test", "Nachricht")
     assert len(calls) == 2
