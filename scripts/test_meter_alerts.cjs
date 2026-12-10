@@ -277,6 +277,7 @@ const missing = { ...alert, rule_id: 20, meter_id: 20, meter_name: "Fehlende Dat
     await readingForm.locator('[name="reading_time"]').fill("08:01");
     await readingForm.getByRole("button", { name: "Zählerstand speichern" }).click();
     await page.getByRole("alert").filter({ hasText: "zu diesem Zeitpunkt bereits ein Messwert" }).waitFor({ state: "detached" });
+    for (let waited = 0; readingWrites.length < 2 && waited < 10000; waited += 50) await page.waitForTimeout(50);
     assert.deepEqual(readingWrites.map(({ reading_date, reading_time, value }) => [reading_date, reading_time, value]),
       [["2027-03-10", "08:00", "510"], ["2027-03-10", "08:01", "510"]]);
     await dateField.fill("2027-03-10");

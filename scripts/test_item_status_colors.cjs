@@ -70,7 +70,9 @@ const layout = {
     const detail = page.getByRole("dialog", { name: "Vorgang Details" });
     await detail.getByText("Details zum Vorgang").waitFor();
     await detail.getByRole("button", { name: "Schließen", exact: true }).first().click();
+    await nav.getByRole("button", { name: "Vorgänge", exact: true }).click();
     const pill = page.locator('tr[data-record-id="42"] .status-pill');
+    await pill.waitFor();
     assert.equal(await pill.evaluate(el => getComputedStyle(el).backgroundColor), "rgb(18, 52, 86)");
     assert.equal(await pill.evaluate(el => getComputedStyle(el).color), "rgb(171, 205, 239)");
     await nav.getByRole("button", { name: "Admin-Einstellungen", exact: true }).click();
