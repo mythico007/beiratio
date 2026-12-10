@@ -11,9 +11,12 @@ ignore = [
 [lint.per-file-ignores]
 # main.py is the shared namespace for route modules and tests: imports are re-exported
 # (star import, monkeypatching) and models are attached late by the register() modules.
-"app/main.py" = ["F401", "F821"]
+"app/main.py" = ["F401", "F403", "F405", "F821"]
 # Route modules use `from ..main import *` and late-bound names via `_main`.
 "app/routes/*.py" = ["F403", "F405"]
+"app/bootstrap.py" = ["F403", "F405"]
+"app/contractor_helpers.py" = ["F403", "F405"]
+"app/meter_helpers.py" = ["F403", "F405"]
 # Fixtures are imported from sibling test modules; unused locals are harmless in tests.
 "tests/*.py" = ["F401", "F841"]
 
