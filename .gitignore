@@ -1,18 +1,41 @@
+# Geheimnisse und lokale Konfiguration
 .env
-frontend/node_modules/
-doc/berichtsvorlage_webapp/node_modules/
-frontend/dist/
-backend/__pycache__/
-backend/app/__pycache__/
-backend/tests/__pycache__/
-backend/*.db
-backend/uploads/
-release/
-scripts/__pycache__/
+.env.*
+!.env.example
 backend/.beiratio-secret
 backend/.beiratio-audit-key
 backend/audit-checkpoints/
-.env.*
-!.env.example
+*.pem
+*.key
+
+# Laufzeitdaten
+backend/*.db
+backend/uploads/
+*.sqlite3
+
+# Abhaengigkeiten und Build-Artefakte
+node_modules/
+frontend/dist/
+*.tsbuildinfo
+release/
+
+# Python-Caches
+__pycache__/
+*.py[cod]
 .pytest_cache/
 .ruff_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+
+# Persoenliche/vertrauliche Dokumente
+doc/*.msg
+*.eml
+
+# Editor/OS
+.vs/
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
