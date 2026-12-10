@@ -1,21 +1,25 @@
-import { FormEvent, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Activity, Bell, Building2, Check, CircleHelp, ClipboardList, HardHat, LogOut, Menu, Settings, ShieldCheck, Trash2, Users, X, History as HistoryIcon } from "lucide-react";
-import { alphabetic, api, validateDocumentUpload, defaultNavigationOrder, errorMessage, getCommunityId, getToken, setCommunityId, setToken, type AppSettings, type Area, type CommunityChoice, type Rights, type User } from "./api";
-import { version } from "../package.json";
+import { FormEvent, lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Building2, Check, Trash2, X, History as HistoryIcon } from "lucide-react";
+import { api, validateDocumentUpload, errorMessage, getCommunityId, setCommunityId, setToken, type AppSettings, type Area, type CommunityChoice, type Rights } from "./api";
 import { type Assignee } from "./AssigneeSelect";
-import { MfaFlow, PasswordRecovery, type AuthResult, type AuthChallenge } from "./AccountControls";
+import { MfaFlow, PasswordRecovery } from "./AccountControls";
 import { type HistoryArea } from "./HistoryPanel";
 import { AppointmentsPage } from "./Appointments";
 import { workItemLinkValues, type LinkedActivity } from "./WorkItemLinks";
 import { RecordLinksDialog, notifyRecordLinksChanged, recordLinkValues } from "./RecordLinks";
 import { UnassignedMail } from "./UnassignedMail";
-import { Row, MeetingAppointmentChoice, DashboardData, communityOptionLabel, ListFilter, Section, Definition, roles, definitions, nav, documentAreas, isArea } from "./appModel";
-import { documentChoice, displayTrades, companyContacts, contractorContacts } from "./appCommon";
-import { Login, BrandSymbol, ProfileModal, UserAccessModal, AuditPage } from "./AuthViews";
+import { Row, MeetingAppointmentChoice, DashboardData, ListFilter, Section, Definition, definitions, documentAreas, isArea } from "./appModel";
+import { documentChoice, companyContacts, contractorContacts } from "./appCommon";
+import { Login, ProfileModal, UserAccessModal, AuditPage } from "./AuthViews";
 import { Dashboard } from "./Dashboard";
 import { MeetingOverview, CollectionPage } from "./CollectionPage";
 import { AgendaDetails, RecordDetails, ProjectAgendaTasks, agendaActivityDefinitions, previewFile, downloadFile } from "./RecordDetails";
 import { RecordModal } from "./RecordModal";
+import { AppSidebar, AppTopbar } from "./AppChrome";
+import { useBranding, useFontSize, useGreeting, useMeetingAppointments } from "./appHooks";
+import { buildDefinition } from "./recordDefinitions";
+import { useSectionData } from "./useSectionData";
+import { useSession } from "./useSession";
 import type { Project } from "./ProjectsPage";
 const SettingsPage = lazy(() => import("./SettingsPage").then(module => ({ default: module.SettingsPage })));
 const ProjectsPage = lazy(() => import("./ProjectsPage").then(module => ({ default: module.ProjectsPage })));
@@ -29,37 +33,13 @@ const HistoryPanel = lazy(() => import("./HistoryPanel").then(module => ({ defau
 const SupportHelp = lazy(() => import("./SupportHelp").then(module => ({ default: module.SupportHelp })));
 
 
-function greetingForTime(date: Date) {
-  const hour = date.getHours();
-  if (hour >= 5 && hour < 11) return "Guten Morgen";
-  if (hour >= 11 && hour < 18) return "Guten Tag";
-  return "Guten Abend";
-}
-
 function App() {
-  const [greeting, setGreeting] = useState(() => greetingForTime(new Date()));
-  useEffect(() => {
-    const updateGreeting = () => setGreeting(greetingForTime(new Date()));
-    const timer = window.setInterval(updateGreeting, 60000);
-    document.addEventListener("visibilitychange", updateGreeting);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", updateGreeting);
-    };
-  }, []);
-  const [user, setUser] = useState<User | null>(null);
-  const [brandingLogoUrl, setBrandingLogoUrl] = useState<string | null>(null);
-  const [settings, setSettings] = useState<AppSettings | null>(null);
-  const [communities, setCommunities] = useState<CommunityChoice[]>([]);
-  const [communityId, setActiveCommunityId] = useState<number | null>(getCommunityId());
+  const greeting = useGreeting();
+  const { user, setUser, settings, setSettings, communities, setCommunities, communityId, setActiveCommunityId, loginError, setLoginError, loginNotice, setLoginNotice,
+    authChallenge, setAuthChallenge, resetToken, setResetToken, loading, refreshSession, completeLogin, handleLogin, clearSession } = useSession();
   const [editingAccess, setEditingAccess] = useState<Row | null>(null);
   const [saving, setSaving] = useState(false);
   const [section, setSection] = useState<Section>("dashboard");
-  const [loginError, setLoginError] = useState("");
-  const [loginNotice, setLoginNotice] = useState("");
-  const [authChallenge, setAuthChallenge] = useState<AuthChallenge | null>(null);
-  const [resetToken, setResetToken] = useState(() => new URLSearchParams(location.hash.slice(1)).get("reset"));
-  const [loading, setLoading] = useState(Boolean(getToken()));
   const [mobileOpen, setMobileOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [listFilter, setListFilter] = useState<ListFilter>("all");
@@ -73,81 +53,23 @@ function App() {
   const linkedViewRevision = useRef(0);
   const navigationRevision = useRef(0);
   const [viewingReady, setViewingReady] = useState(false);
-  const [fontSize, setFontSize] = useState(() => {
-    const stored = Number(localStorage.getItem("beiratio-font-size"));
-    return [16, 18, 20, 24].includes(stored) ? stored : 16;
-  });
-  useEffect(() => {
-    document.documentElement.style.fontSize = `${fontSize}px`;
-    localStorage.setItem("beiratio-font-size", String(fontSize));
-  }, [fontSize]);
-  const [contractors, setContractors] = useState<Row[]>([]);
-  const [linkedWorkItems, setLinkedWorkItems] = useState<Row[]>([]);
-  const [documents, setDocuments] = useState<Row[]>([]);
-  const [assignees, setAssignees] = useState<Assignee[]>([]);
-  const [meetingAppointments, setMeetingAppointments] = useState<MeetingAppointmentChoice[]>([]);
+  const [fontSize, setFontSize] = useFontSize();
+  const { contractors, setContractors, linkedWorkItems, setLinkedWorkItems, documents, setDocuments, assignees, setAssignees, records, setRecords, dashboard, setDashboard, audit, setAudit, loadedSection, setLoadedSection, loadError } =
+    useSectionData({ section, setSection, listFilter, setListFilter, refresh, user, communityId, setSettings, showToast });
   const [deleting, setDeleting] = useState<Row | null>(null);
   const [historyTarget, setHistoryTarget] = useState<{ area: HistoryArea; id: number | null } | null>(null);
   const [deleteError, setDeleteError] = useState("");
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [toast, setToast] = useState("");
-  const [records, setRecords] = useState<Row[]>([]);
-  const [dashboard, setDashboard] = useState<DashboardData>({});
-  const [audit, setAudit] = useState<Row[]>([]);
   const unitLeaveGuard = useRef<(() => boolean) | null>(null);
-  const [loadedSection, setLoadedSection] = useState<Section | null>(null);
-  const [loadError, setLoadError] = useState("");
-  useEffect(() => {
-    if (section !== "meetings" || !user || !settings?.permissions[user.role].appointments.view) {
-      setMeetingAppointments([]);
-      return;
-    }
-    let active = true;
-    api<{ events: MeetingAppointmentChoice[]; errors: string[] }>("/api/appointments/meeting-options")
-      .then(result => {
-        if (!active) return;
-        setMeetingAppointments(result.events);
-        result.errors.forEach(showToast);
-      })
-      .catch(error => { if (active) showToast(errorMessage(error)); });
-    return () => { active = false; };
-  }, [section, user, settings, communityId, refresh]);
+  const [meetingAppointments, setMeetingAppointments] = useMeetingAppointments(section, user, settings, communityId, refresh, showToast);
   useEffect(() => {
     if (viewing && loadedSection === section) setViewingReady(true);
   }, [viewing, loadedSection, section]);
 
-  useEffect(() => {
-    let active = true;
-    api<{ logo_url: string | null }>("/api/branding")
-      .then((branding) => { if (active) setBrandingLogoUrl(branding.logo_url); })
-      .catch(() => { if (active) setBrandingLogoUrl(null); });
-    return () => { active = false; };
-  }, []);
-  useEffect(() => {
-    const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
-    if (favicon) {
-      favicon.href = brandingLogoUrl ?? "/favicon.svg";
-      favicon.type = brandingLogoUrl ? "image/png" : "image/svg+xml";
-    }
-  }, [brandingLogoUrl]);
+  const [brandingLogoUrl, setBrandingLogoUrl] = useBranding();
 
-  const refreshSession = useCallback(async () => {
-    if (!getToken()) { setLoading(false); return; }
-    try {
-      const [currentUser, available] = await Promise.all([api<User>("/api/auth/me"), api<CommunityChoice[]>("/api/communities")]);
-      const selected = available.find((community) => community.id === getCommunityId()) ?? available[0];
-      setCommunities(available);
-      setCommunityId(selected?.id ?? null);
-      setActiveCommunityId(selected?.id ?? null);
-      if (selected) setSettings(await api<AppSettings>("/api/settings"));
-      setUser(currentUser);
-    }
-    catch (error) { setUser(null); setLoginError(errorMessage(error)); }
-    finally { setLoading(false); }
-  }, []);
-
-  useEffect(() => { void refreshSession(); }, [refreshSession]);
 
   function allowed(area: Area, action: keyof Rights) {
     return Boolean(user && settings?.permissions[user.role][area]?.[action]);
@@ -155,86 +77,8 @@ function App() {
   const canManageSettings = user?.role === "admin" || user?.role === "board";
   const canViewMailInbox = Boolean(user && settings && (user.role === "admin" || settings.permissions[user.role].mail_imports?.view) && settings.permissions[user.role].items.view);
   const canManageMail = Boolean(user && settings && (user.role === "admin" || settings.permissions[user.role].mail_imports?.edit) && settings.permissions[user.role].items.edit);
-  const uniqueMeetingAppointments = [...new Map(meetingAppointments.map(appointment => [appointment.id, appointment])).values()];
-  function makeDefinition(section: Section, editing: Row | null): Definition | null {
-    const baseDefinition = (isArea(section) && section !== "projects" && section !== "reports" && section !== "appointments" && section !== "meters") || section === "users" ? definitions[section] : null;
-    return baseDefinition ? {
-    ...baseDefinition,
-    columns: [...baseDefinition.columns,
-      ...(section === "events" && allowed("contractors", "view") ? [{ key: "contractor_id", label: "Firma" }, { key: "contractor_contact_id", label: "Ansprechpartner" }] : []),
-      ...(documentAreas.includes(section) && allowed("documents", "view") ? [{ key: "document_ids", label: "Dokumente" }] : [])],
-    fields: [...baseDefinition.fields, ...(documentAreas.includes(section) && allowed("documents", "view") ? [{ key: "document_ids", label: "Dokumente verknüpfen", type: "multiselect" }] : [])].filter((field) => !(editing && (field.type === "file" || field.key === "onedrive_url")) && !(field.key === "onedrive_url" && !settings?.onedrive_enabled) && (field.key !== "contractor_id" && field.key !== "contractor_contact_id" || allowed("contractors", "view")) && (field.key !== "appointment_id" || allowed("appointments", "view"))).map((field) => {
-      if (field.key === "onedrive_url" && settings?.onedrive_auth_mode === "personal") return {
-        ...field, type: "text", label: "OneDrive-Dateipfad (z. B. WEG/Protokoll.pdf)",
-      };
-      if (section === "documents" && field.key === "file") return {
-        ...field, label: `Datei vom Gerät (maximal ${settings?.document_upload_limit_mib ?? 50} MiB)`,
-      };
-      if (((section === "documents" || section === "items") && field.key === "category") || (section === "contractors" && field.key === "trades")) {
-        const existing = editing?.[field.key];
-        const choices = field.key === "trades" ? settings?.trades : section === "items" ? settings?.item_categories : settings?.categories;
-        return { ...field, options: Array.from(new Set([...(choices ?? []), ...(Array.isArray(existing) ? existing.map(String) : existing ? [String(existing)] : [])])).sort(alphabetic) };
-      }
-      if (section === "items" && field.key === "status") {
-        const existing = editing?.status;
-        return { ...field, options: [
-          ...(settings?.item_statuses ?? []), ...(existing ? [String(existing)] : []),
-        ].filter((option, index, options) => options.indexOf(option) === index).sort(alphabetic),
-        defaultOption: settings?.item_statuses[0] };
-      }
-      if (section === "meetings" && field.key === "status") {
-        const options = [...(settings?.meeting_statuses ?? []), ...(editing?.status ? [String(editing.status)] : [])];
-        return { ...field, options: [...new Set(options)], defaultOption: settings?.meeting_statuses[0] };
-      }
-      if (section === "meetings" && field.key === "community_id") return {
-        ...field, options: communities.map((community) => String(community.id)),
-        optionLabels: Object.fromEntries(communities.map((community) => [String(community.id), community.name])),
-      };
-      if (section === "meetings" && field.key === "appointment_id") return {
-        ...field,
-        options: ["", ...uniqueMeetingAppointments.map((appointment) => appointment.id)],
-        optionLabels: Object.fromEntries([
-          ["", "Kein Kalendertermin"],
-          ...uniqueMeetingAppointments.map((appointment) => [
-            appointment.id,
-            `${new Date(appointment.start).toLocaleString("de-DE")} · ${appointment.title} (${appointment.calendar})`,
-          ]),
-          ...(editing?.appointment_id && !uniqueMeetingAppointments.some((appointment) => appointment.id === editing.appointment_id)
-            ? [[String(editing.appointment_id), String(editing.appointment_title ?? "Verknüpfter Termin")]] : []),
-        ]),
-      };
-      if (field.key === "community_ids") return {
-        ...field, options: communities.map((community) => String(community.id)),
-        optionLabels: Object.fromEntries(communities.map((community) => [String(community.id), community.name])),
-      };
-      if (field.key === "contractor_id") {
-        const available = [...contractors].filter((contractor) => !contractor.inactive || Number(contractor.id) === Number(editing?.contractor_id))
-          .sort((left, right) => alphabetic(String(left.name), String(right.name)));
-        return {
-          ...field, options: ["", ...available.map((contractor) => String(contractor.id))],
-          optionLabels: Object.fromEntries([["", "Keine Verknüpfung"], ...available.map((contractor) => [String(contractor.id), `${contractor.name}${contractor.inactive ? " [inaktiv]" : ""} (${displayTrades(contractor)})`])]),
-        };
-      }
-      if (field.key === "contractor_contact_id") {
-        const contacts = contractors.flatMap((contractor) =>
-          companyContacts(contractor.contacts).map((contact) => ({
-            id: String(contact.id ?? ""),
-            contractorId: String(contractor.id),
-            name: contact.name,
-          })));
-        return {
-          ...field,
-          contactOptions: contacts.filter((contact) => contact.id),
-        };
-      }
-      if (field.key === "document_ids") return {
-        ...field, documents: documents.map(documentChoice),
-      };
-      if (field.key === "assignee") return { ...field, type: "assignee", users: assignees };
-      return field;
-    }),
-    } : null;
-  }
+  const definitionContext = { allowed, settings, communities, contractors, documents, assignees, meetingAppointments };
+  const makeDefinition = (target: Section, row: Row | null) => buildDefinition(target, row, definitionContext);
   const definition = makeDefinition(section, editing);
   const linkedEditDefinition = linkedEditing ? makeDefinition(linkedEditing.activity.area, linkedEditing.row) : null;
   const title = section === "dashboard" ? greeting : section === "appointments" ? "Termine" : section === "meters" ? "Zählerstände" : section === "reports" ? "Berichte" : section === "projects" ? "Projekte" : section === "audit" ? "Änderungsprotokoll" : section === "settings" ? "Einstellungen" : section === "admin-settings" ? "Admin-Einstellungen" : section === "support" ? "Support & Hilfe" : definition?.title ?? "";
@@ -243,62 +87,6 @@ function App() {
     ...(section === "contractors" ? contractorContacts(row).flatMap(contact => [contact.name, contact.phone, contact.email]) : []),
   ].some((value) => String(value ?? "").toLowerCase().includes(query.toLowerCase()))), [records, query, section]);
 
-  useEffect(() => {
-    if (!user || communityId === null) return;
-    let active = true;
-    setLoadError("");
-    setLoadedSection(null);
-    setRecords([]);
-    setLinkedWorkItems([]);
-    const load = async () => {
-      try {
-        const currentSettings = await api<AppSettings>("/api/settings");
-        if (!active) return;
-        setSettings(currentSettings);
-        if (isArea(section) && !currentSettings.permissions[user.role][section].view) {
-          setSection("dashboard");
-          throw new Error("Keine Berechtigung für diesen Fachbereich");
-        }
-        if (section === "items" && listFilter.startsWith("group:")
-            && !(currentSettings.item_filters ?? []).some(filter => filter.name === listFilter.slice(6))) {
-          setListFilter("all");
-          return;
-        }
-        const filterQuery = section === "items" && listFilter.startsWith("group:")
-          ? `?${new URLSearchParams({ filter: "custom", group: listFilter.slice(6) })}`
-          : `?filter=${listFilter}`;
-        const dataUrl = section === "audit" ? "/api/audit" : (isArea(section) && section !== "projects" && section !== "reports" && section !== "appointments" && section !== "units" && section !== "meters") || section === "users"
-          ? `/api/${definitions[section].endpoint}${section === "documents" ? "?include_versions=true" : (section === "items" || section === "inspections") ? filterQuery : ""}` : null;
-        const [dashboardData, data, directory, availableDocuments, availableAssignees, availableWorkItems] = await Promise.all([
-          api<DashboardData>("/api/dashboard"),
-          dataUrl ? api<Row[]>(dataUrl) : Promise.resolve([]),
-          (section === "offers" || section === "warranties" || section === "projects" || section === "items" || section === "events" || section === "inspections" || section === "agenda") && currentSettings.permissions[user.role].contractors.view ? api<Row[]>("/api/contractors") : Promise.resolve([]),
-          (documentAreas.includes(section) || section === "agenda") && currentSettings.permissions[user.role].documents.view ? api<Row[]>("/api/documents?include_versions=true") : Promise.resolve([]),
-          (section === "items" || section === "projects" || section === "warranties" || section === "meetings") && (currentSettings.permissions[user.role][section].create || currentSettings.permissions[user.role][section].edit)
-            ? api<Assignee[]>("/api/assignees") : Promise.resolve([]),
-          (section === "events" || section === "resolutions") && currentSettings.permissions[user.role].items.view ? api<Row[]>("/api/items?filter=all") : Promise.resolve([]),
-        ]);
-        if (!active) return;
-        setDashboard(dashboardData);
-        setContractors(directory);
-        setDocuments(availableDocuments);
-        setAssignees(availableAssignees);
-        setLinkedWorkItems(availableWorkItems);
-        if (section === "audit") setAudit(data);
-        else setRecords(section === "items" ? data.map(row => ({
-          ...row, document_ids: [...new Set([
-            ...(Array.isArray(row.document_ids) ? row.document_ids.map(Number) : []),
-            ...availableDocuments.filter(document => Array.isArray(document.work_item_ids) && document.work_item_ids.map(Number).includes(Number(row.id))).map(document => Number(document.id)),
-          ])],
-        })) : data);
-        if (active) setLoadedSection(section);
-      } catch (error) {
-        if (active) { setLoadError(errorMessage(error)); showToast(errorMessage(error)); }
-      }
-    };
-    void load();
-    return () => { active = false; };
-  }, [section, listFilter, refresh, user, communityId]);
 
   function changeCommunity(id: number, destination: Section = "dashboard") {
     if (unitLeaveGuard.current?.() === false) return;
@@ -432,54 +220,10 @@ function App() {
     } catch (error) { showToast(errorMessage(error)); }
   }
 
-  async function handleLogin(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    setLoginError("");
-    setLoginNotice("");
-    try {
-      const result = await api<AuthResult | AuthChallenge>("/api/auth/login", {
-        method: "POST",
-        body: JSON.stringify({ email: form.get("email"), password: form.get("password"), remember_me: form.get("remember_me") === "on" }),
-      });
-      if ("challenge" in result) { setAuthChallenge(result); return; }
-      await completeLogin(result);
-    } catch (error) { setLoginError(errorMessage(error)); }
-  }
-
-  async function completeLogin(result: AuthResult) {
-    setAuthChallenge(null);
-    setLoginError("");
-    try {
-      setToken(result.access_token);
-      const available = await api<CommunityChoice[]>("/api/communities");
-      const selected = available.find((community) => community.id === getCommunityId()) ?? available[0];
-      setCommunities(available);
-      setCommunityId(selected?.id ?? null);
-      setActiveCommunityId(selected?.id ?? null);
-      if (selected) setSettings(await api<AppSettings>("/api/settings"));
-      setUser(result.user);
-    } catch (error) {
-      setToken(null);
-      setCommunityId(null);
-      setActiveCommunityId(null);
-      setCommunities([]);
-      setSettings(null);
-      setUser(null);
-      setLoginError(`Anmeldung war erfolgreich, aber die Sitzung konnte nicht eingerichtet werden. Bitte erneut anmelden. ${errorMessage(error)}`);
-    }
-  }
-
   function logout() {
     if (unitLeaveGuard.current?.() === false) return;
     setHistoryTarget(null);
-    setAuthChallenge(null);
-    setToken(null);
-    setUser(null);
-    setSettings(null);
-    setCommunities([]);
-    setCommunityId(null);
-    setActiveCommunityId(null);
+    clearSession();
     setDashboard({});
     setRecords([]);
     setDocuments([]);
@@ -677,46 +421,9 @@ function App() {
 
   return (
     <div className="app-shell">
-      {mobileOpen && <button className="sidebar-backdrop" aria-label="Menü schließen" onClick={() => setMobileOpen(false)} />}
-      <aside className={`sidebar ${mobileOpen ? "sidebar-open" : ""}`}>
-        <div className="brand"><BrandSymbol logoUrl={brandingLogoUrl} /><div><strong>beiratio</strong><span>WEG-BOARD</span><span>Version {version}</span></div><button className="icon-button close-menu" onClick={() => setMobileOpen(false)} aria-label="Menü schließen" title="Menü schließen"><X size={18} /></button></div>
-        <label className="community-select"><div className="community-symbol"><Building2 size={17} /></div><div><span>Aktuelle WEG</span><select aria-label="WEG auswählen" value={communityId} disabled={saving} onChange={(event) => changeCommunity(Number(event.target.value))}>
-          {communities.map((community) => <option key={community.id} value={community.id}>{communityOptionLabel(community, settings?.community_selector_display ?? "long")}</option>)}
-        </select></div></label>
-        <div className="nav-label">ARBEITSBEREICH</div>
-        <nav className="main-nav">
-          {(settings?.navigation_order ?? defaultNavigationOrder).flatMap(id => nav.filter(entry => entry.id === id))
-            .filter(({ id }) => !isArea(id) || allowed(id, "view")).map(({ id, label, icon: Icon }) => <button key={id} className={`nav-item ${section === id ? "active" : ""}`} onClick={() => navigate(id)}><Icon size={18} /><span>{label}</span>{isArea(id) && dashboard.counts?.[id] !== undefined && <span className="nav-count">{dashboard.counts[id]}</span>}</button>)}
-        </nav>
-        <div className="nav-label secondary-label">VERWALTUNG</div>
-        {user.role === "admin" && <button className={`nav-item ${section === "users" ? "active" : ""}`} onClick={() => navigate("users")}><Users size={18} /><span>Benutzer & Rollen</span></button>}
-        <button className={`nav-item ${section === "settings" ? "active" : ""}`} onClick={() => navigate("settings")}><Settings size={18} /><span>Einstellungen</span></button>
-        {user.role === "admin" && <button className={`nav-item ${section === "admin-settings" ? "active" : ""}`} onClick={() => navigate("admin-settings")}><ShieldCheck size={18} /><span>Admin-Einstellungen</span></button>}
-        {(user.role === "admin" || user.role === "board") && <button className={`nav-item ${section === "audit" ? "active" : ""}`} onClick={() => navigate("audit")}><Activity size={18} /><span>Änderungsprotokoll</span></button>}
-        <div className="sidebar-spacer" />
-        <button type="button" className={`sidebar-support ${section === "support" ? "active" : ""}`} onClick={() => navigate("support")} aria-current={section === "support" ? "page" : undefined}><span className="support-icon"><CircleHelp size={17} /></span><span><strong>Support &amp; Hilfe</strong><span>Fragen zur Bedienung?</span></span></button>
-        <div className="user-card"><div className="avatar">{user.name.slice(0, 1).toUpperCase()}</div><div className="user-card-info"><strong>{user.name}</strong><span>{roles[user.role]}</span></div><button className="icon-button" onClick={logout} aria-label="Abmelden" title="Abmelden"><LogOut size={17} /></button></div>
-      </aside>
+      <AppSidebar mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} brandingLogoUrl={brandingLogoUrl} communities={communities} communityId={communityId} saving={saving} settings={settings} section={section} user={user} dashboard={dashboard} allowed={allowed} navigate={navigate} changeCommunity={changeCommunity} logout={logout} />
       <main className="main-area">
-        <header className="topbar">
-          <button className="icon-button mobile-menu" onClick={() => setMobileOpen(true)} aria-label="Menü öffnen" title="Menü öffnen"><Menu size={20} /></button>
-          <nav className="breadcrumb" aria-label="Breadcrumb">
-            <button onClick={() => navigate("dashboard")}>{settings?.community.name}</button><span className="crumb-slash">/</span>
-            {section !== "dashboard" && <><button onClick={() => navigate("dashboard")}>Übersicht</button><span className="crumb-slash">/</span></>}
-            <button className="current-crumb" aria-current="page" onClick={() => navigate(section)}>{section === "dashboard" ? "Übersicht" : title}</button>
-          </nav>
-          <div className="topbar-actions"><div className="secure-badge"><ShieldCheck size={15} /> Geschützter Bereich</div><button className="icon-button notification-button" aria-label="Benachrichtigungen" title="Benachrichtigungen" aria-expanded={notificationsOpen} aria-controls="notifications" onClick={() => setNotificationsOpen((value) => !value)}><Bell size={18} />{((dashboard.overdue_items ?? 0) > 0 || (dashboard.upcoming_inspections ?? 0) > 0) && <i />}</button><button className="topbar-avatar profile-button" aria-label="Mein Profil" onClick={() => { setNotificationsOpen(false); setProfileOpen(true); }}>{user.name.slice(0, 1).toUpperCase()}</button></div>
-          <label className="font-size-control">Schriftgröße<select aria-label="Schriftgröße" value={fontSize} onChange={event => setFontSize(Number(event.target.value))}><option value={16}>Standard</option><option value={18}>Groß</option><option value={20}>Sehr groß</option><option value={24}>Extra groß</option></select></label>
-          {notificationsOpen && <section id="notifications" className="panel notifications-panel" aria-label="Benachrichtigungen">
-            <div className="notification-heading"><h2>Hinweise für {settings?.community.name}</h2><button className="icon-button" aria-label="Hinweise schließen" title="Hinweise schließen" onClick={() => setNotificationsOpen(false)}><X size={18} /></button></div>
-            {loadError ? <p role="alert">{loadError}</p> : loadedSection !== section ? <p>Hinweise werden geladen …</p> : <>
-              {(dashboard.overdue_items ?? 0) > 0 && allowed("items", "view") && <button className="notification-entry" onClick={() => navigate("items", "overdue")}><ClipboardList size={18} />{dashboard.overdue_items} überfällige Vorgänge</button>}
-              {(dashboard.upcoming_inspections ?? 0) > 0 && allowed("inspections", "view") && <button className="notification-entry" onClick={() => navigate("inspections", "upcoming")}><HardHat size={18} />{dashboard.upcoming_inspections} anstehende Prüfungen & Wartungen</button>}
-              {!dashboard.overdue_items && !dashboard.upcoming_inspections && <p>Keine aktuellen Hinweise.</p>}
-            </>}
-            <p>Aktueller Aufgabenstand der ausgewählten WEG; kein E-Mail-Versand.</p>
-          </section>}
-        </header>
+        <AppTopbar settings={settings} section={section} title={title} user={user} dashboard={dashboard} fontSize={fontSize} setFontSize={setFontSize} notificationsOpen={notificationsOpen} setNotificationsOpen={setNotificationsOpen} setMobileOpen={setMobileOpen} setProfileOpen={setProfileOpen} loadError={loadError} loadedSection={loadedSection} allowed={allowed} navigate={navigate} />
         <div className="page-content"><Suspense fallback={<p role="status">Seite wird geladen …</p>}>
           {settings && loadedSection === section && isArea(section) && section !== "reports" && section !== "appointments" && section !== "meters" && allowed(section, "view") &&
             <button className="text-button" onClick={() => setHistoryTarget({ area: section, id: null })}><HistoryIcon size={16} />Historie einschließlich gelöschter Einträge</button>}
